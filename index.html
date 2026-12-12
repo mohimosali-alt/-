@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ذکرشمار</title>
+<style>
+:root{
+  --bg:#eef3f1; --surface:#ffffff; --ink:#12312c; --muted:#5b7a73;
+  --accent:#1f7a6a; --track:#d3e2dd; --on-accent:#ffffff;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e1f1c; --surface:#16302b; --ink:#e4efeb; --muted:#8fb0a7;
+    --accent:#5cc2a9; --track:#264640; --on-accent:#08201b;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{min-height:100vh; min-height:100dvh}
+body{
+  background:var(--bg); color:var(--ink);
+  font-family:Tahoma,"Noto Sans Arabic","Noto Naskh Arabic",system-ui,sans-serif;
+  display:flex; align-items:center; justify-content:center;
+  -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none;
+}
+main{width:100%; max-width:420px; padding:24px 20px; text-align:center}
+h1{font-size:1.5rem; font-weight:800; line-height:1.6; margin:0 0 4px; color:var(--ink); overflow-wrap:anywhere}
+#status{min-height:1.6em; margin:0 0 20px; font-size:.95rem; color:var(--muted)}
+.dial{position:relative; width:min(78vw,320px); aspect-ratio:1; margin:0 auto 28px}
+.dial svg{position:absolute; inset:0; width:100%; height:100%; transform:rotate(-90deg)}
+.track{fill:none; stroke:var(--track); stroke-width:12}
+.bar{fill:none; stroke:var(--accent); stroke-width:12; stroke-linecap:round;
+  stroke-dasharray:816.81; stroke-dashoffset:816.81; transition:stroke-dashoffset .18s ease-out}
+#tap{
+  position:absolute; inset:22px; border-radius:50%; border:0; cursor:pointer;
+  background:var(--surface); color:var(--ink); font:inherit;
+  box-shadow:0 6px 24px rgba(18,49,44,.18);
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
+  touch-action:manipulation; transition:transform .08s ease;
+}
+#tap:active{transform:scale(.96)}
+#tap:focus-visible,#reset:focus-visible{outline:3px solid var(--accent); outline-offset:4px}
+#tap[disabled]{cursor:default; transform:none}
+#count{font-size:clamp(3.4rem,18vw,5rem); font-weight:800; line-height:1; font-variant-numeric:tabular-nums}
+#goal{font-size:.9rem; color:var(--muted)}
+#reset{
+  font:inherit; font-weight:600; font-size:1rem; padding:12px 32px; border-radius:999px;
+  border:2px solid var(--accent); background:transparent; color:var(--accent); cursor:pointer;
+  touch-action:manipulation;
+}
+#reset.confirm{background:var(--accent); color:var(--on-accent)}
+.done #count{color:var(--accent)}
+#settings{margin-top:22px; text-align:start}
+#settings summary{cursor:pointer; color:var(--muted); font-weight:600; text-align:center; padding:8px}
+#settings label{display:block; margin:14px 0 6px; font-size:.9rem; color:var(--muted)}
+#settings input{width:100%; font:inherit; font-size:1rem; padding:12px 14px; border-radius:12px; border:2px solid var(--track); background:var(--surface); color:var(--ink); user-select:text; -webkit-user-select:text}
+#settings input:focus-visible{outline:3px solid var(--accent); outline-offset:2px; border-color:var(--accent)}
+.chips{display:flex; gap:8px; margin-top:10px}
+.chips button{flex:1; font:inherit; font-weight:600; padding:10px 0; border-radius:12px; border:2px solid var(--track); background:transparent; color:var(--ink); cursor:pointer; touch-action:manipulation}
+@media (prefers-reduced-motion:reduce){.bar,#tap{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">ذکرشمار</h1>
+  <p id="status" aria-live="polite">برای شروع روی دایره بزن</p>
+  <div class="dial" id="dial">
+    <svg viewBox="0 0 280 280" aria-hidden="true">
+      <circle class="track" cx="140" cy="140" r="130"/>
+      <circle class="bar" id="bar" cx="140" cy="140" r="130"/>
+    </svg>
+    <button id="tap" type="button" aria-label="یک ذکر اضافه کن">
+      <span id="count">۰</span>
+      <span id="goal">از ۲۰۰</span>
+    </button>
+  </div>
+  <button id="reset" type="button">صفر کردن</button>
+  <details id="settings">
+    <summary>تنظیمات</summary>
+    <label for="zekrIn">ذکر</label>
+    <input id="zekrIn" type="text" maxlength="60" placeholder="مثلاً: سبحان‌الله" autocomplete="off">
+    <label for="targetIn">تعداد</label>
+    <input id="targetIn" type="text" inputmode="numeric" autocomplete="off">
+    <div class="chips">
+      <button type="button" data-n="33">۳۳</button>
+      <button type="button" data-n="100">۱۰۰</button>
+      <button type="button" data-n="200">۲۰۰</button>
+    </div>
+  </details>
+</main>
+<script>
+(function(){
+  var MAX = 200, C = 816.81, KEY = "zekr-count", KEYS = "zekr-settings", text = "";
+  var n = 0, timer = null;
+  var tap = document.getElementById("tap"),
+      countEl = document.getElementById("count"),
+      bar = document.getElementById("bar"),
+      statusEl = document.getElementById("status"),
+      reset = document.getElementById("reset"),
+      dial = document.getElementById("dial"),
+      goalEl = document.getElementById("goal"),
+      titleEl = document.getElementById("title"),
+      zekrIn = document.getElementById("zekrIn"),
+      targetIn = document.getElementById("targetIn");
+  var fa = function(x){ return x.toLocaleString("fa-IR"); };
+
+  try {
+    var s = JSON.parse(localStorage.getItem(KEYS) || "{}");
+    if (s.max >= 1 && s.max <= 100000) MAX = s.max;
+    if (typeof s.text === "string") text = s.text.slice(0, 60);
+  } catch (e) {}
+
+  try {
+    var saved = parseInt(localStorage.getItem(KEY), 10);
+    if (saved >= 0 && saved <= MAX) n = saved;
+  } catch (e) {}
+
+  function save(){ try { localStorage.setItem(KEY, String(n)); } catch (e) {} }
+
+  function render(){
+    countEl.textContent = fa(n);
+    bar.style.strokeDashoffset = C * (1 - n / MAX);
+    var done = n >= MAX;
+    document.body.classList.toggle("done", done);
+    tap.disabled = done;
+    goalEl.textContent = "از " + fa(MAX);
+    titleEl.textContent = text || "ذکرشمار";
+    statusEl.textContent = done ? "به " + fa(MAX) + " رسیدی. برای شروع دوباره صفر کن." :
+                           n === 0 ? "برای شروع روی دایره بزن" : "";
+  }
+
+  tap.addEventListener("click", function(){
+    if (n >= MAX) return;
+    n++;
+    save(); render();
+    try { if (navigator.vibrate) navigator.vibrate(n >= MAX ? [60,40,120] : 12); } catch (e) {}
+  });
+
+  function cancelConfirm(){
+    clearTimeout(timer); timer = null;
+    reset.classList.remove("confirm");
+    reset.textContent = "صفر کردن";
+  }
+
+  reset.addEventListener("click", function(){
+    if (n === 0) return;
+    if (!timer && n < MAX) {
+      reset.classList.add("confirm");
+      reset.textContent = "مطمئنی؟ دوباره بزن";
+      timer = setTimeout(cancelConfirm, 2500);
+      return;
+    }
+    cancelConfirm();
+    n = 0; save(); render();
+  });
+
+  function toLatin(s){
+    return s.replace(/[۰-۹]/g, function(d){ return d.charCodeAt(0) - 1776; })
+            .replace(/[٠-٩]/g, function(d){ return d.charCodeAt(0) - 1632; });
+  }
+  function saveSettings(){
+    try { localStorage.setItem(KEYS, JSON.stringify({ max: MAX, text: text })); } catch (e) {}
+  }
+  function setMax(v){
+    if (!(v >= 1)) return;
+    MAX = Math.min(v, 100000);
+    if (n > MAX) n = MAX;
+    cancelConfirm(); save(); saveSettings(); render();
+  }
+
+  zekrIn.value = text;
+  targetIn.value = MAX;
+  zekrIn.addEventListener("input", function(){
+    text = zekrIn.value.slice(0, 60);
+    saveSettings(); render();
+  });
+  targetIn.addEventListener("input", function(){
+    var v = parseInt(toLatin(targetIn.value), 10);
+    if (v >= 1) setMax(v);
+  });
+  targetIn.addEventListener("blur", function(){ targetIn.value = MAX; });
+  document.querySelectorAll(".chips button").forEach(function(b){
+    b.addEventListener("click", function(){
+      var v = parseInt(b.getAttribute("data-n"), 10);
+      targetIn.value = v; setMax(v);
+    });
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
